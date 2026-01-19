@@ -1,0 +1,9 @@
+torch>=1.7.0
+torchvision
+opencv-python
+loguru
+tqdm
+scipy
+pycocotools
+tensorboard
+yolox

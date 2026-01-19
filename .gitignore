@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtual Environment
+.venv/
+.vscode/
+
+# Checkpoints and Models
+*.pth
+*.pt
+*.ckpt
+
+# Large Media Files
+*.mp4
+*.avi
+*.mkv
+*.mov
+*.jpg
+*.png
+*.jpeg
+
+# Output Directories
+RTDETR_outputs/
+YOLOX_outputs/
+inference_results/
+inference_results_fixed/
+inference_test_nano/
+test_images/
+
+# Dataset
+dataset/
+
+# Misc
+.DS_Store
+inspection_result.txt
+temp_shapes.txt

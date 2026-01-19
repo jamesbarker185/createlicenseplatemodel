@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>License Plate Dataset Viewer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+            background: #1a1a1a;
+            color: #fff;
+        }
+        
+        .header {
+            background: #2d2d2d;
+            padding: 1.5rem 2rem;
+            border-bottom: 2px solid #4CAF50;
+        }
+        
+        .header h1 {
+            font-size: 1.8rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        .stats {
+            display: flex;
+            gap: 2rem;
+            margin-top: 1rem;
+            font-size: 0.9rem;
+            color: #aaa;
+        }
+        
+        .controls {
+            background: #252525;
+            padding: 1rem 2rem;
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        
+        .controls select, .controls button {
+            padding: 0.6rem 1rem;
+            background: #333;
+            border: 1px solid #555;
+            color: #fff;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+        
+        .controls button:hover {
+            background: #4CAF50;
+            border-color: #4CAF50;
+        }
+        
+        .controls select {
+            min-width: 150px;
+        }
+        
+        .viewer {
+            display: flex;
+            height: calc(100vh - 180px);
+        }
+        
+        .image-list {
+            width: 300px;
+            background: #252525;
+            overflow-y: auto;
+            border-right: 1px solid #333;
+        }
+        
+        .image-item {
+            padding: 0.8rem 1rem;
+            cursor: pointer;
+            border-bottom: 1px solid #333;
+            transition: background 0.2s;
+        }
+        
+        .image-item:hover {
+            background: #2d2d2d;
+        }
+        
+        .image-item.active {
+            background: #4CAF50;
+            color: #fff;
+            font-weight: 500;
+        }
+        
+        .image-display {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+            overflow: auto;
+        }
+        
+        .canvas-container {
+            position: relative;
+            max-width: 100%;
+            max-height: 100%;
+        }
+        
+        canvas {
+            max-width: 100%;
+            max-height: calc(100vh - 250px);
+            border: 2px solid #333;
+            background: #000;
+        }
+        
+        .info-panel {
+            margin-top: 1rem;
+            padding: 1rem;
+            background: #252525;
+            border-radius: 6px;
+            width: 100%;
+            max-width: 800px;
+        }
+        
+        .info-panel h3 {
+            margin-bottom: 0.5rem;
+            color: #4CAF50;
+        }
+        
+        .detection-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+        }
+        
+        .detection-item {
+            padding: 0.5rem;
+            background: #333;
+            border-radius: 4px;
+            font-size: 0.85rem;
+        }
+        
+        .no-image {
+            color: #666;
+            font-size: 1.2rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🚗 License Plate Dataset Viewer</h1>
+        <div class="stats">
+            <span>📂 Dataset: <strong id="datasetName">Loading...</strong></span>
+            <span>📊 Total Images: <strong id="totalImages">0</strong></span>
+            <span>🎯 Total Annotations: <strong id="totalAnnotations">0</strong></span>
+        </div>
+    </div>
+    
+    <div class="controls">
+        <select id="splitSelect" onchange="loadSplit()">
+            <option value="train">Training Set</option>
+            <option value="val">Validation Set</option>
+        </select>
+        <button onclick="prevImage()">◀ Previous</button>
+        <button onclick="nextImage()">Next ▶</button>
+        <span id="imageCounter" style="color: #aaa; margin-left: 1rem;">0 / 0</span>
+    </div>
+    
+    <div class="viewer">
+        <div class="image-list" id="imageList"></div>
+        <div class="image-display">
+            <div class="canvas-container">
+                <canvas id="canvas"></canvas>
+            </div>
+            <div class="info-panel">
+                <h3 id="currentImageName">No image selected</h3>
+                <div id="detectionInfo"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let currentSplit = 'train';
+        let currentIndex = 0;
+        let annotations = null;
+        let images = [];
+        
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        async function loadAnnotations(split) {
+            try {
+                const response = await fetch(`../dataset/annotations/${split}.json`);
+                const data = await response.json();
+                annotations = data;
+                images = data.images;
+                
+                document.getElementById('totalImages').textContent = images.length;
+                document.getElementById('totalAnnotations').textContent = data.annotations.length;
+                document.getElementById('datasetName').textContent = split === 'train' ? 'Training' : 'Validation';
+                
+                populateImageList();
+                if (images.length > 0) {
+                    loadImage(0);
+                }
+            } catch (error) {
+                console.error('Error loading annotations:', error);
+                alert('Failed to load annotations. Make sure you are running this from a local server.');
+            }
+        }
+        
+        function populateImageList() {
+            const listDiv = document.getElementById('imageList');
+            listDiv.innerHTML = '';
+            
+            images.forEach((img, index) => {
+                const div = document.createElement('div');
+                div.className = 'image-item';
+                div.textContent = img.file_name;
+                div.onclick = () => loadImage(index);
+                if (index === 0) div.classList.add('active');
+                listDiv.appendChild(div);
+            });
+        }
+        
+        function loadImage(index) {
+            if (index < 0 || index >= images.length) return;
+            
+            currentIndex = index;
+            const imageInfo = images[index];
+            const imagePath = `../dataset/images/${currentSplit}/${imageInfo.file_name}`;
+            
+
+            const img = new Image();
+            img.onload = () => {
+                canvas.width = img.width;
+                canvas.height = img.height;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0);
+                
+                // Draw annotations
+                const imageAnnotations = annotations.annotations.filter(ann => ann.image_id === imageInfo.id);
+                
+                ctx.strokeStyle = '#4CAF50';
+                ctx.lineWidth = 3;
+                ctx.font = '16px Arial';
+                ctx.fillStyle = '#4CAF50';
+                
+                imageAnnotations.forEach(ann => {
+                    const [x, y, w, h] = ann.bbox;
+                    
+                    // Draw bounding box
+                    ctx.strokeRect(x, y, w, h);
+                    
+                    // Draw label background
+                    const label = 'license_plate';
+                    const labelWidth = ctx.measureText(label).width + 10;
+                    ctx.fillStyle = '#4CAF50';
+                    ctx.fillRect(x, y - 25, labelWidth, 25);
+                    
+                    // Draw label text
+                    ctx.fillStyle = '#000';
+                    ctx.fillText(label, x + 5, y - 7);
+                    ctx.fillStyle = '#4CAF50';
+                });
+                
+                // Update info panel
+                document.getElementById('currentImageName').textContent = imageInfo.file_name;
+                document.getElementById('imageCounter').textContent = `${index + 1} / ${images.length}`;
+                
+                let infoHTML = `<p>Resolution: ${imageInfo.width} x ${imageInfo.height}</p>`;
+                infoHTML += `<p>Detections: ${imageAnnotations.length}</p>`;
+                
+                if (imageAnnotations.length > 0) {
+                    infoHTML += '<div class="detection-list">';
+                    imageAnnotations.forEach((ann, i) => {
+                        const [x, y, w, h] = ann.bbox;
+                        infoHTML += `
+                            <div class="detection-item">
+                                #${i + 1}: ${Math.round(w)}x${Math.round(h)}<br>
+                                @ (${Math.round(x)}, ${Math.round(y)})
+                            </div>
+                        `;
+                    });
+                    infoHTML += '</div>';
+                }
+                
+                document.getElementById('detectionInfo').innerHTML = infoHTML;
+                
+                // Update active item in list
+                document.querySelectorAll('.image-item').forEach((item, i) => {
+                    item.classList.toggle('active', i === index);
+                });
+            };
+            
+            img.onerror = () => {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#666';
+                ctx.font = '20px Arial';
+                ctx.fillText('Failed to load image', 50, 50);
+            };
+            
+            img.src = imagePath;
+        }
+        
+        function loadSplit() {
+            currentSplit = document.getElementById('splitSelect').value;
+            loadAnnotations(currentSplit);
+        }
+        
+        function nextImage() {
+            if (currentIndex < images.length - 1) {
+                loadImage(currentIndex + 1);
+            }
+        }
+        
+        function prevImage() {
+            if (currentIndex > 0) {
+                loadImage(currentIndex - 1);
+            }
+        }
+        
+        // Keyboard navigation
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight') nextImage();
+            if (e.key === 'ArrowLeft') prevImage();
+        });
+        
+        // Initialize
+        loadAnnotations('train');
+    </script>
+</body>
+</html>
